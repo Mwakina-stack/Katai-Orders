@@ -136,4 +136,110 @@
       <div id="lockBox">
         <label for="pinInput">Baker PIN</label>
         <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Enter PIN" />
-        <button type="button" class="btn" onclick="unlockBaker()">
+        <button type="button" class="btn" onclick="unlockBaker()">Unlock Baker View</button>
+        <div class="status" id="pinStatus"></div>
+      </div>
+
+      <div id="bakerOrders" class="hidden">
+        <button type="button" class="btn" onclick="loadOrders()">Refresh Orders</button>
+        <div class="status" id="ordersStatus"></div>
+        <div id="ordersList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CONFIG = {
+      whatsappNumber: "254748797888",
+      bakerPin: "1648",
+      appsScriptUrl: "https://script.google.com/macros/s/AKfycbzU81uYu_E6XHiZeXIVW4Ly2VIHgAydRj43at4VA5JESnGZ5-NyWWlLhlQbLKYn9LNP/exec"
+    };
+
+    function switchTab(tab) {
+      const isCustomer = tab === "customer";
+      document.getElementById("tabCustomer").classList.toggle("active", isCustomer);
+      document.getElementById("tabBaker").classList.toggle("active", !isCustomer);
+      document.getElementById("customerView").classList.toggle("hidden", !isCustomer);
+      document.getElementById("bakerView").classList.toggle("hidden", isCustomer);
+    }
+
+    function buildMessage(data) {
+      return [
+        "New Katai Order:",
+        `Name: ${data.customerName}`,
+        `Phone: ${data.phone}`,
+        `Item: ${data.item} x${data.quantity}`,
+        data.notes ? `Notes: ${data.notes}` : ""
+      ].filter(Boolean).join("\n");
+    }
+
+    function getFormData() {
+      return {
+        customerName: document.getElementById("customerName").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        item: document.getElementById("item").value,
+        quantity: document.getElementById("quantity").value,
+        notes: document.getElementById("notes").value.trim()
+      };
+    }
+
+    function sendWhatsApp() {
+      const data = getFormData();
+      const text = encodeURIComponent(buildMessage(data));
+      window.open(`https://wa.me/${CONFIG.whatsappNumber}?text=${text}`, "_blank", "noopener");
+    }
+
+    document.getElementById("orderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const status = document.getElementById("orderStatus");
+      const data = getFormData();
+
+      status.textContent = "Sending order...";
+      try {
+        await fetch(CONFIG.appsScriptUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        status.textContent = "Order submitted!";
+        e.target.reset();
+      } catch (err) {
+        status.textContent = "Could not submit online. Try Send via WhatsApp.";
+      }
+    });
+
+    function unlockBaker() {
+      const entered = document.getElementById("pinInput").value.trim();
+      const pinStatus = document.getElementById("pinStatus");
+      if (entered === CONFIG.bakerPin) {
+        document.getElementById("lockBox").classList.add("hidden");
+        document.getElementById("bakerOrders").classList.remove("hidden");
+        loadOrders();
+      } else {
+        pinStatus.textContent = "Incorrect PIN.";
+      }
+    }
+
+    async function loadOrders() {
+      const ordersStatus = document.getElementById("ordersStatus");
+      const list = document.getElementById("ordersList");
+      ordersStatus.textContent = "Loading...";
+      try {
+        const res = await fetch(CONFIG.appsScriptUrl);
+        const payload = await res.json();
+        const rows = Array.isArray(payload) ? payload : (payload.orders || []);
+        list.innerHTML = rows.length ? rows.map(r => `
+          <div class="order-item">
+            <strong>${r.customerName || "Order"}</strong> — ${r.item || ""} x${r.quantity || 1}
+            <div class="small">${r.phone || ""} ${r.notes ? "• " + r.notes : ""}</div>
+          </div>
+        `).join("") : "<p class='small'>No orders yet.</p>";
+        ordersStatus.textContent = "";
+      } catch (err) {
+        ordersStatus.textContent = "Could not load orders.";
+      }
+    }
+  </script>
+</body>
+</html>
